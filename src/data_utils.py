@@ -9,7 +9,7 @@ from collections import defaultdict
 
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
-from config import BOOKS_PATH, INTERACTIONS_PATH, MIN_RATING, REVIEWS_PATH, TEST_RATIO
+from config import BOOKS_PATH, INTERACTIONS_PATH, MIN_RATING, RANDOM_SEED, REVIEWS_PATH, TEST_RATIO
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -68,8 +68,51 @@ def deduplicate_books(books: list[dict]) -> list[dict]:
     return unique
 
 
+def rating_count(book: dict) -> int:
+    try:
+        return int(float(book.get("ratings_count") or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def work_key(book: dict) -> tuple[str, str]:
+    work_id = str(book.get("work_id") or "").strip()
+    return ("work", work_id) if work_id and work_id != "0" else ("edition", book["book_id"])
+
+
+def collapse_works(books: list[dict], interactions: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Represent each work once and keep the highest rating per reader and work."""
+    edition_to_book = {}
+    representatives = {}
+    for book in sorted(deduplicate_books(books),
+                       key=lambda book: (-rating_count(book), book["book_id"])):
+        book_id = book["book_id"]
+        representative = representatives.setdefault(work_key(book), book)
+        edition_to_book[book_id] = representative["book_id"]
+
+    grouped = {}
+    for record in interactions:
+        book_id = edition_to_book.get(record["book_id"])
+        if book_id is None:
+            continue
+        key = (record["user_id"], book_id)
+        previous = grouped.get(key)
+        if previous is None or record["rating"] > previous["rating"]:
+            grouped[key] = {**record, "book_id": book_id}
+
+    return list(representatives.values()), list(grouped.values())
+
+
+def load_evaluation_data():
+    """Load the sampled editions from a preparation run that retained work IDs."""
+    books, interactions, reviews = load_all()
+    if books and not any("work_id" in book for book in books):
+        raise ValueError("Processed books lack work IDs. Run scripts/prepare_data.py again.")
+    return deduplicate_books(books), interactions, reviews
+
+
 def train_test_split(interactions: list[dict], test_ratio: float = TEST_RATIO,
-                     seed: int = 42, min_rating: int = MIN_RATING):
+                     seed: int = RANDOM_SEED, min_rating: int = MIN_RATING):
     """
     Split each user's positive interactions into train/test sets.
 

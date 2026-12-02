@@ -7,39 +7,44 @@
 \usepackage{array}
 \usepackage{url}
 \usepackage{cite}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.18}
+\usepackage[T1]{fontenc}
+\usepackage{tikz}
 \usetikzlibrary{positioning}
+\tikzset{
+  workflow diagram/.style={node distance=0.38cm, >=stealth},
+  workflow/.style={draw=cyan!70!black, fill=cyan!12, rounded corners, align=center,
+                   font=\footnotesize, minimum width=5.6cm, minimum height=0.52cm},
+  workflow arrow/.style={->, cyan!70!black}
+}
 
 \title{Content-Based Book Recommendation Using TF-IDF and Cosine Similarity}
 
 \author{
-\IEEEauthorblockN{Danya \"Ozdil, Emmanuel Alabi}
+\IEEEauthorblockN{Danya {\"O}zdil, Emmanuel Alabi}
 \IEEEauthorblockA{Department of Computer Engineering\\
 Ankara Bilim University\\
-Ankara, T\"urkiye\\
+Ankara, T{\"u}rkiye\\
 s240201900@ankarabilim.edu.tr}
 }
+
+\input{results.tex}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Recommendation systems help users discover relevant items in large catalogues. This
-project develops a content-based filtering recommender for books from the Goodreads
-history and biography collection. The raw dataset consists of three JSON Lines files
-totalling approximately 14\,GB: 302{,}935 books, 31{,}479{,}229 user--book interactions
-and 2{,}066{,}193 reviews. To make the data tractable, a streaming downsampling procedure
-selects the 5{,}000 most-rated books with usable descriptions and 600 active users,
-producing a 27\,MB subset. Book content is represented by TF-IDF vectors built from
-titles, shelves (genres), authors, publisher, publication year and descriptions. A user
-profile is the mean vector of that user's highly rated books, and unseen books are
-ranked by cosine similarity to the profile. The system returns the top five books and
-excludes items the user has already interacted with. An 80/20 per-user split of positive
-interactions is used for evaluation. The proposed method achieves Precision@5 of
-0.1657, Recall@5 of 0.0518 and Mean Average Precision@5 of 0.1105, substantially
-outperforming a popularity baseline (0.0180, 0.0056 and 0.0091). A graphical user
-interface allows the model to be used without editing code.
+This project develops a content-based recommender from the Goodreads History
+and Biography collection. Streaming preparation selects \EditionCount{} editions
+and \ReaderCount{} active readers. Editions are grouped before the train/test
+split to prevent a copy of the same work from appearing in both portions for a
+reader. The system ranks unseen works by cosine similarity to the mean TF-IDF
+vector of a reader's highly rated works. A seeded per-reader 80/20 split gives
+Precision@5 of \WorkPrecision{}, Recall@5 of \WorkRecall{} and Mean Average
+Precision@5 of \WorkMap{}. Evaluation compares the work-level approach with
+an alternative edition-level protocol, a popularity baseline, and four
+configurations of content fields.
+A Tkinter interface supports personalised and similar-book recommendations
+using the same fitted work model.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -53,194 +58,194 @@ The rapid growth of online catalogues has made automatic recommendation an essen
 tool for information discovery. Recommender systems are commonly grouped into
 collaborative filtering, content-based filtering and hybrid approaches~\cite{adomavicius2005,ricci2011}.
 Collaborative filtering exploits the behaviour of similar users, whereas content-based
-filtering recommends items that are similar in their own content to items a user has
+filtering recommends items that are similar in their own content to items a reader has
 previously liked~\cite{sarwar2001}. Content-based methods are particularly useful when
-user--item interaction data is sparse, when new items must be recommended before they
+reader--item interaction data is sparse, when new items must be recommended before they
 receive ratings (the cold-start item problem), and when recommendations need to be
 explainable in terms of item features such as genre or description.
 
 This project implements a content-based book recommender. The dataset contains rich
 book metadata --- descriptions, popular shelves, authors, publisher and publication
-year --- together with user ratings and reviews. These content features are converted
+year --- together with reader ratings and reviews. These content features are converted
 into numerical vectors with Term Frequency--Inverse Document Frequency (TF-IDF), a
 standard weighting scheme in information retrieval~\cite{manning2008,salton1983}, and
-similarity between books is measured with cosine similarity.
+similarity between works is measured with cosine similarity.
 
 Earlier work on item-based collaborative filtering showed that item--item similarity
 can be computed efficiently from rating patterns and used to scale recommendation to
 large catalogues~\cite{sarwar2001}. The present work follows the same ranking idea but
-derives similarity from descriptive content instead of co-occurrence in user ratings.
+derives similarity from descriptive content.
 A survey of recommender-system research identifies content-based filtering as the
 preferred approach when item descriptions are rich and interaction data is
 sparse~\cite{adomavicius2005}. Recent work on sequential behaviour over Goodreads data
 also demonstrates that book ratings and reading dates form a useful evaluation
-signal~\cite{wan2018}. Unlike those behaviour-based models, the system described here
-requires only item content plus a user's own rating history, which makes it applicable
-to new books with no rating history.
+signal~\cite{wan2018}. The system described here uses item content and a reader's
+rating history. It can score catalogue works that have yet to receive ratings.
 
 The objectives of the project are: (i)~to preprocess a large, messy dataset; (ii)~to
 convert book content into numerical feature vectors; (iii)~to compute content
-similarity between books; (iv)~to generate five personalised recommendations for a
-given user, excluding already-seen books; (v)~to evaluate the system with
+similarity between works; (iv)~to generate five personalised recommendations for a
+reader, excluding already-seen works; (v)~to evaluate the system with
 Precision@5, Recall and Mean Average Precision; and (vi)~to expose the model through a
 graphical user interface.
 
-The contributions of this work are threefold. First, a streaming downsampling procedure
-makes a 14\,GB collection usable on a single machine without biasing the sample towards
-the first records of each file. Second, the recommendation model combines genre labels,
-author identifiers and free-text descriptions in one TF-IDF space and uses the resulting
-cosine similarities to rank unseen books. Third, the evaluation holds out positive
-interactions per user and compares the model with both a popularity baseline and an
-ablation over content fields, so the observed gains can be attributed to specific
-design choices.
+The project makes four contributions. First, streaming and downsampling make the
+collection usable on a single machine. Second, grouping Goodreads editions by
+work before splitting prevents copies of an identified work from crossing a
+reader's training and test sets. Third, the model combines shelves, author
+identifiers, descriptions, and other metadata in a single TF-IDF space. Fourth,
+the evaluation compares work- and edition-level rankings, tests a popularity
+baseline, and measures the effect of different combinations of content fields.
 
 \section{Dataset Description}
 
 \subsection{Source and Structure}
 
-The data are provided as three JSON Lines (JSONL) files, where each line is one JSON
-object. The files belong to the Goodreads history and biography book collection:
+The data come from the History and Biography subset of the UCSD Goodreads Book
+Graph~\cite{wan2018,wan2019}. Wan and McAuley collected public Goodreads book metadata
+and reader--edition interactions. Wan et al. describe the detailed review
+data~\cite{wan2019}. The three archives contain one JSON record per line and
+total approximately 2.75\,GB compressed and 14\,GB after extraction.
 
-\begin{itemize}
-  \item \textbf{Books:} 302{,}935 records, 1.4\,GB. Fields include \texttt{book\_id},
-        \texttt{title}, \texttt{title\_without\_series}, \texttt{description},
-        \texttt{popular\_shelves}, \texttt{authors}, \texttt{publisher},
-        \texttt{publication\_year}, \texttt{average\_rating}, \texttt{ratings\_count},
-        \texttt{format}, \texttt{num\_pages}, \texttt{image\_url} and \texttt{url}.
-        The \texttt{popular\_shelves} field is a list of user-assigned genre labels with
-        occurrence counts, and \texttt{authors} contains internal author identifiers
-        rather than names.
-  \item \textbf{Interactions:} 31{,}479{,}229 records, 10.6\,GB. Fields are
-        \texttt{user\_id}, \texttt{book\_id}, \texttt{review\_id}, \texttt{is\_read},
-        \texttt{rating} (0--5, where 0 means no rating), \texttt{date\_added},
-        \texttt{date\_updated}, \texttt{read\_at} and \texttt{started\_at}.
-  \item \textbf{Reviews:} 2{,}066{,}193 records, 2.2\,GB. In addition to user, book and
-        rating, each record contains the full \texttt{review\_text}, \texttt{n\_votes}
-        and \texttt{n\_comments}.
-\end{itemize}
+The book file provides a \texttt{book\_id} for each edition and a \texttt{work\_id}
+that groups editions. Other fields include title, description, popular shelves,
+author identifiers, publisher, publication year, average rating, and rating
+count. The interaction file provides anonymised reader and edition identifiers,
+a rating from 0 to 5 and timestamps. A zero indicates no star rating.
+The review file contains review text and vote counts alongside identifiers.
 
 \subsection{Downsampling and Cleaning}
 
-The complete collection is too large for iterative notebook-based development, so a
-streaming procedure reduces it without loading any file into memory. First, books with
-a description shorter than 30 characters or with no title are discarded, leaving
-262{,}808 usable books; the 5{,}000 with the highest \texttt{ratings\_count} are
-retained. Second, positive interactions (rating~$\geq 4$) are counted per user over
-these books; 96{,}981 users have at least 15 positive interactions, of which the 600
-most active are selected. Third, up to 80 interactions per selected user are kept,
-preferring highly rated and recently added records. Finally, up to 60{,}000 reviews
-for the selected user--book pairs are sampled (15{,}224 were available). The resulting
-subset is 27\,MB and is used for all experiments.
+Preparation requires a title and a description with at least 30 characters,
+then selects the \EditionCount{} eligible editions with the largest rating counts.
+It counts distinct nonempty reader identifiers in the entire raw interactions
+file before filtering the catalogue. It then selects the \ReaderCount{} readers
+with the most four- or five-star interactions in the sampled catalogue, considering
+readers with at least 15 such ratings. At most 80 interactions are retained per
+reader, prioritising positive ratings and recent additions. All retained
+interactions in this run have ratings of four or five. The review sample is
+recorded for dataset description. Review text is outside the vectoriser and evaluation.
 
-Generic shelves that describe reading status rather than content (for example
-\texttt{to-read}, \texttt{currently-reading}, \texttt{owned} and \texttt{favorites})
-are removed; at most 12 content-bearing shelves per book are kept. Missing values are
-replaced by empty strings and duplicate \texttt{book\_id} entries are removed. Table~I
-summarises the raw and processed data.
+The work-level experiment starts from the same catalogue and reader sample.
+Each work is represented by the most-rated sampled edition, with edition ID
+breaking ties. Editions without a usable work identifier remain distinct.
+Multiple editions of a work in a reader's history reduce to one record with
+the highest observed rating. Table~\ref{tab:dataset} records counts at each step.
 
 \begin{table}[t]
 \centering
-\caption{Dataset summary: raw files and processed subset.}
+\caption{Raw and processed Goodreads dataset counts.}
 \label{tab:dataset}
 \begin{tabular}{@{}llr@{}}
 \toprule
-Stage / entity & Description & Count \\
+Stage & Entity & Count \\
 \midrule
-Raw & Books & 302{,}935 \\
-Raw & Interactions & 31{,}479{,}229 \\
-Raw & Reviews & 2{,}066{,}193 \\
-Usable books & Non-empty title and description & 262{,}808 \\
-Processed & Selected books & 5{,}000 \\
-Processed & Selected users & 600 \\
-Processed & Interactions (all rating $\geq 4$) & 48{,}000 \\
-Processed & \;-- training positives (80\%) & 38{,}400 \\
-Processed & \;-- test positives (20\%) & 9{,}600 \\
-Processed & Reviews & 15{,}224 \\
-Processed & TF-IDF features & 20{,}000 \\
+Raw & Book editions & 302,935 \\
+Raw & Distinct readers & \RawUsers \\
+Raw & Reader--edition interactions & 31,479,229 \\
+Raw & Detailed reviews & 2,066,193 \\
+Usable & Editions with usable content & 262,808 \\
+Sample & Selected editions & \EditionCount \\
+Sample & Selected readers & \ReaderCount \\
+Sample & Reader--edition interactions & \EditionInteractions \\
+Sample & Detailed reviews & \ReviewCount \\
+Grouped & Distinct catalogue entries & \WorkCount \\
+Grouped & Reader--work interactions & \WorkInteractions \\
+Evaluation & Training positives & \TrainCount \\
+Evaluation & Held-out positives & \TestCount \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-A quality check of the processed books shows that publisher (21.4\%), publication year
-(21.5\%), format (23.5\%), language code (16.6\%) and page count (10.7\%) are missing for
-a noticeable share of records, whereas descriptions, titles, shelves and author
-identifiers are complete because they were required by the selection step. Missing
-optional fields are represented by empty strings, so they simply contribute no tokens
-to the document. This also explains why the metadata fields give only a modest gain in
-the ablation study reported later.
-
-Table~II shows examples of the cleaned content fields that are supplied to the
-vectoriser; these shelves are the genre information used by the model.
+Table~\ref{tab:missing} reports blank metadata in the selected editions
+before work grouping. Title and description completeness follows directly
+from the selection rule. A blank publisher or publication year contributes
+no tokens, and the other content fields still represent the work. Format,
+language, and page count describe the sampled catalogue.
 
 \begin{table}[t]
 \centering
-\caption{Examples of cleaned book content used as TF-IDF input.}
-\label{tab:bookexamples}
-\footnotesize
-\begin{tabular}{@{}p{1.05in}p{1.75in}p{0.5in}@{}}
+\caption{Missing metadata among the \EditionCount{} sampled editions.}
+\label{tab:missing}
+\begin{tabular}{@{}lrr@{}}
 \toprule
-Title & Top four shelves & Avg.\ rating \\
+Field & Missing & Share \\
 \midrule
-To Kill a Mockingbird & classics, classic, historical-fiction, literature & 4.26 \\
-The Diary of a Young Girl & non-fiction, history, biography, memoir & 4.10 \\
-The Help & fiction, historical-fiction, book-club, historical & 4.45 \\
+\MissingRows
 \bottomrule
 \end{tabular}
 \end{table}
+
+Grouping retains one copy of the content fields per work, which limits
+repeated descriptions in both the candidate pool and the corpus used to
+estimate document frequencies. Popularity uses the representative edition's
+rating count. The resulting catalogue and histories describe the sampled
+editions, including only works represented in that sample.
 
 \section{Methodology}
 
 \subsection{Data Preprocessing}
 
-Textual content is normalised before vectorisation. HTML tags removed from Goodreads
-descriptions are stripped, all text is lowercased, punctuation is replaced by spaces,
-and tokens are produced with the regular expression \texttt{[a-z0-9]+}. English
+Textual content is normalised before vectorisation. HTML tags are stripped from Goodreads
+descriptions. After lowercasing, punctuation separates tokens, which are produced with the regular expression \texttt{[a-z0-9]+}. English
 stopwords are removed and one-character tokens are discarded. Hyphens in shelf names
 are converted to spaces so that, for example, \texttt{historical-fiction} contributes
-the tokens ``historical'' and ``fiction''. The document for book $b$ is the
+the tokens ``historical'' and ``fiction''. The document for work $b$ is the
 concatenation of its title, title without series, shelves, authors, publisher,
 publication year and description. Because the source provides only author identifiers,
-these identifiers are used as categorical tokens. Fig.~1 shows the preprocessing
-workflow applied to every book document.
+these identifiers are used as categorical tokens. Empty metadata fields contribute no tokens.
+Shelf names are normalised for filtering case and separator variants.
+Reading-status, ownership, and format shelves such as \texttt{to-read},
+\texttt{books-i-own}, and \texttt{kindle-books} are filtered before
+retaining up to 12 shelves per edition.
+Stemming and lemmatisation were omitted to preserve the surface forms in titles and
+genre phrases and keep preprocessing consistent across fields.
+Fig.~\ref{fig:preprocess} shows the workflow applied to each work document.
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[node distance=0.38cm, >=stealth,
-  step/.style={draw=cyan!70!black, fill=cyan!12, rounded corners, align=center,
-               font=\footnotesize, minimum width=5.6cm, minimum height=0.52cm}]
-\node[step] (a) {Raw JSONL book record};
-\node[step, below=of a] (b) {Stream one line at a time};
-\node[step, below=of b] (c) {Drop missing title / short description};
-\node[step, below=of c] (d) {Strip HTML, lowercase, remove punctuation and stopwords};
-\node[step, below=of d] (e) {Tokenize, keep unigrams and bigrams};
-\node[step, below=of e] (f) {Concatenate fields into one document};
-\draw[->,cyan!70!black] (a) -- (b) -- (c) -- (d) -- (e) -- (f);
+\begin{tikzpicture}[workflow diagram]
+\node[workflow] (a) {Raw JSONL book record};
+\node[workflow, below=of a] (b) {Stream one line at a time};
+\node[workflow, below=of b] (c) {Drop missing title / short description};
+\node[workflow, below=of c] (d) {Strip HTML, lowercase, remove stopwords};
+\node[workflow, below=of d] (e) {Tokenize and join selected content fields};
+\node[workflow, below=of e] (f) {Build one document per work};
+\foreach \source/\target in {a/b,b/c,c/d,d/e,e/f}
+  \draw[workflow arrow] (\source) -- (\target);
 \end{tikzpicture}
-\caption{Preprocessing workflow applied to every book document before TF-IDF
+\caption{Preprocessing workflow applied to each work document before TF-IDF
 vectorization.}
 \label{fig:preprocess}
 \end{figure}
 
 \subsection{Train/Test Division}
 
-Evaluation uses a per-user 80/20 split of positive interactions with a fixed random
-seed of 42. For each user, $20\%$ of the positively rated books are held out as test
-ground truth; the remaining $80\%$ are used to build the user profile. All books the
-user interacted with, except the held-out ones, are marked as ``seen'' and are
-excluded from the candidate list. This ensures that the system can only recommend
-genuinely new books and that the test items are never used during recommendation.
+The work-level test holds out approximately 20\% of each reader's unique
+positive works, using random seed 42. The remaining positive works build that
+reader's profile. Recommendations exclude works in the observed history.
+Grouping happens before the split, so editions
+of the same identified work cannot enter both the profile and test set. The
+edition comparison uses the same threshold, sample, and seed and is evaluated
+on the readers eligible for both protocols.
+
+TF-IDF uses the available catalogue content in each protocol. The held-out
+information is a reader's positive rating. Descriptions remain available at
+evaluation time, as they would be for an unrated work in the catalogue.
 
 \subsection{Feature Vectorization}
 
-Each cleaned document is converted into a TF-IDF vector. The TF-IDF weight of term
-$t$ in document $d$ is
-\begin{equation}
-\mathrm{tf\text{-}idf}(t,d) = \mathrm{tf}(t,d)\;\log\frac{N}{1+|\{d: t\in d\}|},
-\end{equation}
-where $N$ is the number of books. Unigrams and bigrams are used, with sublinear term
-frequency scaling, $L2$ normalisation, a maximum of 20{,}000 features, and a minimum
-document frequency of 2. The result is a sparse matrix $\mathbf{V}\in\mathbb{R}^{5000\times 20000}$
-whose rows $\mathbf{v}_b$ are unit-length book vectors.
+We use scikit-learn's \texttt{TfidfVectorizer}~\cite{pedregosa2011}. If term $t$
+appears $f_{t,d}$ times in document $d$, the weights before L2 normalisation are
+\begin{align}
+\mathrm{tf}(t,d) &= 1 + \log f_{t,d}, \quad f_{t,d}>0,\\
+\mathrm{idf}(t) &= 1 + \log\frac{1+N}{1+\mathrm{df}(t)},\\
+w_{t,d} &= \mathrm{tf}(t,d)\,\mathrm{idf}(t).
+\end{align}
+Absent terms receive zero weight. $N$ is the number of catalogue documents
+and $\mathrm{df}(t)$ is the number containing $t$. Unigrams and bigrams in
+fewer than two documents or more than 85\% of the corpus are discarded.
+The work-level matrix has \WorkCount{} rows and \FeatureCount{} columns.
 
 \subsection{Choice of Vectorization}
 
@@ -248,471 +253,365 @@ Three vectorisation options were considered. Count vectorisation is simple but g
 no weight to rare terms, so common genre words such as ``fiction'' would dominate the
 similarity score. One-hot encoding of the categorical fields alone would discard the
 descriptions, which contain most of the distinctive content. TF-IDF was chosen because
-it downweights terms that occur in many books while still rewarding distinctive terms
+it downweights terms that occur in many works while still rewarding distinctive terms
 that appear repeatedly in one description. The use of bigrams preserves short phrases
 such as ``historical fiction'', which are more informative than the individual tokens
-in a catalogue where many books share the same broad genres. Sublinear term-frequency
+in a catalogue where many works share the same broad genres. Sublinear term-frequency
 scaling prevents a single long description from dominating the vector, and $L2$
 normalisation makes the dot product equivalent to cosine similarity.
 
 \subsection{Similarity Computation}
 
-For a user $u$, the profile vector is the mean of the vectors of the books rated at
+For a reader $u$, the profile vector is the mean of the vectors of the works rated at
 least four stars in the training portion:
 \begin{equation}
 \mathbf{p}_u = \frac{1}{|H_u^{+}|}\sum_{b\in H_u^{+}} \mathbf{v}_b,
 \end{equation}
-where $H_u^{+}$ is the set of positively rated training books. The profile is
-$L2$-normalised. The relevance of an unseen book $b$ is the cosine similarity
+where $H_u^{+}$ is the set of positively rated training works. The profile is
+$L2$-normalised. The relevance of an unseen work $b$ is the cosine similarity
 \begin{equation}
 \mathrm{sim}(\mathbf{p}_u,\mathbf{v}_b) =
 \frac{\mathbf{p}_u \cdot \mathbf{v}_b}{\|\mathbf{p}_u\|\,\|\mathbf{v}_b\|}.
 \end{equation}
 The same similarity measure supports item-to-item recommendations, where the query is
-a single book vector rather than a user profile.
+a single work vector.
 
-\subsection{Recommendation Generation}
+\subsection{Recommendation Generation and Metrics}
 
-The recommendation procedure is formalised below.
+The model scores each candidate by cosine similarity to the normalised reader
+profile, filters works in the observed history, and returns the highest-scoring
+five. The popularity baseline applies the same exclusions and ranks by rating
+count. The GUI uses the same ranking function with the reader's full history.
+In item-to-item mode the query is a single work vector and the selected work
+is excluded.
 
-\begin{enumerate}
-  \item Identify the user's positively rated books in the training portion.
-  \item Build the $L2$-normalised profile vector $\mathbf{p}_u$.
-  \item Compute cosine similarity between $\mathbf{p}_u$ and all 5{,}000 book vectors.
-  \item Set the score of every already-seen book to $-\infty$.
-  \item Sort the remaining candidates by descending score and return the top five.
-\end{enumerate}
-
-Invalid or unknown user identifiers are reported to the user rather than producing a
-result. The same ranking function is used by the GUI, with the full interaction history
-as the seen set. When no user identifier is available, an item-to-item mode returns the
-five books most similar to a selected book by comparing that book's vector with all
-others.
-
-\subsection{Evaluation Metrics}
-
-Let $T_u$ be the set of held-out relevant books for user $u$, and let $R_u$ be the
-ordered list of five recommendations. Precision@5, Recall@5 and Average Precision are
-computed per user as
+Let $T_u$ be a reader's held-out positives, $R_{u,k}$ the first $k$ ranked
+items, and $r_{u,k}$ the item at position $k$. Precision@5 is
+$|R_{u,5}\cap T_u|/5$ and recall at any cut-off is $|R_{u,k}\cap T_u|/|T_u|$.
+Average Precision at five is
 \begin{equation}
-P_u@5 = \frac{|R_u \cap T_u|}{5}, \qquad
-Rec_u@5 = \frac{|R_u \cap T_u|}{|T_u|},
+AP_u@5 = \frac{\sum_{k=1}^5 \mathbf{1}[r_{u,k}\in T_u]\,h_{u,k}/k}
+                  {\min(|T_u|,5)},
 \end{equation}
-\begin{equation}
-AP_u@5 = \frac{1}{\min(|T_u|,5)}\sum_{k=1}^{5}
-\mathbf{1}[R_{u,k}\in T_u]\,\frac{h_k}{k},
-\end{equation}
-where $h_k$ is the number of relevant books in the first $k$ positions. The reported
-metrics are the means over all 600 evaluated users; Mean Average Precision is
-$MAP@5=\frac{1}{|U|}\sum_{u} AP_u@5$. Since exactly five items are recommended, recall
-is measured at the same cut-off.
-
-\subsection{Parameter Settings}
-
-All parameters were fixed before evaluation and are listed in Table~III. The
-vectoriser keeps at most 20{,}000 features so that the sparse book-by-term matrix stays
-manageable; terms appearing in fewer than two books are discarded and terms present in
-more than 85\% of books are treated as too common to be discriminative. A rating of
-four or more is used as the definition of positive feedback because the interactions
-file contains many zero ratings that only record that a book was added to a shelf.
-The random seed is fixed so that the train/test split is reproducible.
+where $h_{u,k}$ counts hits through rank $k$. The reported scores are
+reader-wise means. We score once per reader and reuse the list prefixes for
+Recall@10, @20 and @50.
 
 \begin{table}[t]
 \centering
-\caption{Parameter settings used in all experiments.}
+\caption{Evaluation settings shared by both protocols.}
 \label{tab:params}
 \begin{tabular}{@{}ll@{}}
 \toprule
 Parameter & Value \\
 \midrule
-TF-IDF n-gram range & 1--2 \\
-Minimum document frequency & 2 \\
-Maximum document frequency & 0.85 \\
-Maximum features & 20{,}000 \\
-Sublinear TF / L2 norm & enabled / enabled \\
-Positive rating threshold & $\geq 4$ \\
-Train / test ratio & 80\% / 20\% \\
-Random seed & 42 \\
-Recommendations per user & 5 \\
+Minimum positive rating & 4 stars \\
+Test fraction & 0.20 \\
+Split seed & 42 \\
+N-grams & Unigrams and bigrams \\
+Document frequency & 2 to 85\% of catalogue \\
+Feature limit & 20,000 \\
+GUI list length & 5 works \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{System Design}
 
-The system has an offline stage and an online stage, illustrated in Fig.~2. Offline,
-the raw JSONL files are streamed and downsampled, content documents are built and
-TF-IDF vectors are fitted; the fitted vectoriser, book vectors, book metadata and user
-histories are serialised to a single model file. Online, the GUI loads this file,
-computes a profile from the selected user's history, ranks unseen books by cosine
-similarity and displays the top five with their title, author, genres and average
-rating. This separation keeps recommendation latency low and guarantees that the GUI
-uses exactly the same model and parameters that were evaluated.
+The pipeline in Fig.~\ref{fig:pipeline} separates offline preparation and
+evaluation from interactive use. Preparation streams the raw records and
+retains the metadata, interactions and review sample. Training groups editions,
+fits sparse TF-IDF work vectors, evaluates the rankings, and saves the fitted
+model, catalogue, and full grouped reader histories in a local Joblib file.
+The GUI loads this artifact and scores candidates on demand.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.96\columnwidth]{figures/pipeline.png}
-\caption{Content-based recommendation pipeline, from raw JSONL files to the top-five
-recommendation list.}
+\begin{tikzpicture}[workflow diagram]
+\node[workflow] (a) {Stream and sample Goodreads editions};
+\node[workflow, below=of a] (b) {Group editions and ratings by work};
+\node[workflow, below=of b] (c) {Build and save TF-IDF work vectors};
+\node[workflow, below=of c] (d) {Score with cosine similarity};
+\node[workflow, below=of d] (e) {Exclude seen works and return five};
+\foreach \source/\target in {a/b,b/c,c/d,d/e}
+  \draw[workflow arrow] (\source) -- (\target);
+\end{tikzpicture}
+\caption{Offline preparation and interactive recommendation pipeline.}
 \label{fig:pipeline}
 \end{figure}
 
-The graphical interface is implemented with Python's standard Tkinter library, so no
-additional web server is required. It provides a user-ID field with a sample-user
-button, a \emph{Recommend} button, a scrollable list of five ranked cards and a status
-line that reports invalid or unknown inputs. A left-hand sidebar shows genuine profile
-statistics computed from the selected user's history: interaction count, average
-rating, top-rated books and most frequent genres. Each result card displays the book
-title, author identifiers, genres, average rating and the cosine similarity score.
-A screenshot of the running GUI is shown in Fig.~3.
+\subsection{Graphical Interface}
 
-\begin{figure}[t]
+In \emph{For a user} mode the reader enters a Goodreads ID or selects the sample.
+In \emph{Similar to a book} mode the reader searches by title or catalogue ID
+and selects a record if multiple matches are found. Both modes display five
+ranked cards when there are five eligible candidates. The cards show titles,
+available author identifiers and average ratings, topical tags, cosine
+similarity, and Goodreads links where available. The application shows
+invalid-input messages beneath the entry field.
+
+A personalised result can show the closest work that the reader rated
+positively. This explanation uses the existing matrix to compare the recommended
+work with the reader's liked works. The rank still comes from cosine similarity
+to the mean vector. The sidebar shows the number of liked works, the average
+rating and common shelves from the full profile. The match bar shows
+cosine similarity on a common scale.
+
+\begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\columnwidth]{figures/gui_screenshot.png}
-\caption{Graphical user interface showing five recommendations for a sample user ID.}
+\includegraphics[width=0.87\textwidth]{figures/gui_screenshot.png}
+\caption{The Tkinter GUI using the work-level model and the full history of
+Sample reader A, whose anonymised Goodreads ID is shown in the input field.
+Table~\ref{tab:sample} uses the evaluation history for the same reader.}
 \label{fig:gui}
-\end{figure}
+\end{figure*}
 
-\subsection{Implementation and Reproducibility}
+\subsection{Implementation and Cost}
 
-The code is organised into three parts: \texttt{scripts/prepare\_data.py} performs the
-streaming downsampling, \texttt{src/} contains the vectorisation, recommendation,
-evaluation and GUI modules, and \texttt{report/} contains this paper and its figures.
-The experiments can be reproduced with three commands from the project root:
-\texttt{python scripts/prepare\_data.py}, \texttt{python -m src.train\_evaluate} and
-\texttt{python -m src.gui}. The first command reads the original files directly from
-the source directory and writes the processed subset; the second rebuilds the TF-IDF
-matrix and all reported metrics from that subset; the third launches the GUI from the
-serialised model. Dependencies are limited to NumPy, SciPy, scikit-learn, matplotlib
-and joblib; the GUI uses only the Python standard library. All reported numbers,
-figures and tables are produced by these scripts rather than entered by hand, and the
-fixed random seed makes the 80/20 split deterministic. Table~IV maps each source module
-to its responsibility. Keeping preprocessing, modelling and presentation in separate
-modules allows the GUI to use the exact fitted model that was evaluated.
+A saved model is sufficient for launching the desktop GUI. The processed
+dataset can be used to regenerate the model and evaluation files. A fresh
+rebuild obtains the three archives from UCSD prior to preparation. The report tables
+and charts are exported from the Goodreads results, and the screenshot is
+captured from the running desktop app.
 
-\begin{table}[t]
-\centering
-\caption{Software components and their responsibilities.}
-\label{tab:components}
-\footnotesize
-\begin{tabular}{@{}ll@{}}
-\toprule
-Module & Responsibility \\
-\midrule
-\texttt{scripts/prepare\_data.py} & Stream raw JSONL; write the cleaned subset \\
-\texttt{src/data\_utils.py} & Text cleaning, content documents, 80/20 split \\
-\texttt{src/recommender.py} & TF-IDF fitting, cosine ranking, top-5 selection \\
-\texttt{src/evaluation.py} & Precision@5, Recall@5, AP@5, MAP@5 \\
-\texttt{src/train\_evaluate.py} & Run the experiment; save artifacts and figures \\
-\texttt{src/gui.py} & Tkinter interface over the serialized model \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Computational Cost}
-
-The TF-IDF matrix has shape $5000\times 20000$ with 515{,}119 stored non-zero entries,
-so it remains sparse. Building a user profile and ranking all 5{,}000 books for one user
-takes about 1.3\,ms on the development machine, measured by averaging five repeated
-calls. Offline fitting of the vectoriser and serialisation of the model dominate the
-one-time cost, but both are performed only when the dataset changes. The memory needed
-for the vectors and metadata fits comfortably on a standard laptop, which satisfies the
-practical requirement that the GUI respond interactively.
-
-\subsection{GUI Usage}
-
-The user enters an identifier, or selects one of the suggested sample IDs, and clicks
-\texttt{Recommend}. The interface validates the identifier, builds the profile from the
-stored history, ranks unseen books and presents five cards showing the title, author
-identifiers, genres, average rating and similarity score. The sidebar updates with the
-selected user's interaction count, average rating, top-rated books and most frequent
-genres. If the identifier is unknown or has no sufficiently high ratings, an explicit
-message is shown instead of recommendations.
+The interaction file is streamed twice, first to count and select readers,
+then to collect their sampled histories. Sparse storage avoids allocating
+a dense catalogue-by-vocabulary matrix. Each request performs one sparse
+matrix--vector score pass, followed by a sort of candidate scores. A
+personalised explanation adds comparisons between the displayed candidates
+and the reader's positive history. With the model loaded, the median time for
+\RequestTrials{} warm requests for Sample reader A was \RequestMillis{}\,ms
+on the Windows test machine. The benchmark covers profile construction,
+top-five ranking, and explanation selection.
 
 \section{Experimental Results and Evaluation}
 
-Experiments were performed on the processed subset with the 80/20 split described
-above. Table~V and Fig.~4 report the results for the proposed TF-IDF content-based
-model and for a popularity baseline that recommends the most-rated books not yet seen
-by the user.
+\subsection{Work-Level Performance}
+
+Table~\ref{tab:perf} and Fig.~\ref{fig:perf} report the primary evaluation.
+At Precision@5 of \WorkPrecision{}, the TF-IDF model retrieves an average
+of \MeanHits{} known likes per five recommendations. Popularity retrieves
+\BaselineMeanHits{} known likes per five, with Precision@5 of
+\BaselinePrecision{}. TF-IDF therefore recovers roughly ten times as many
+held-out likes in the displayed lists. Both models apply the same candidate exclusions.
+The TF-IDF model also attains MAP@5 of \WorkMap{}, which rewards retrieval
+at earlier ranks.
 
 \begin{table}[t]
 \centering
-\caption{Performance comparison on the held-out test set (600 users, top~5).}
+\caption{Work-level performance for TF-IDF and the popularity baseline.}
 \label{tab:perf}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 Model & Precision@5 & Recall@5 & MAP@5 \\
 \midrule
-TF-IDF content-based & \textbf{0.1657} & \textbf{0.0518} & \textbf{0.1105} \\
-Popularity baseline  & 0.0180 & 0.0056 & 0.0091 \\
+\PerformanceRows
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.94\columnwidth]{figures/performance.png}
-\caption{Precision@5, Recall@5 and MAP@5 of the content-based model and the popularity
-baseline.}
+\includegraphics[width=0.97\columnwidth]{figures/performance.png}
+\caption{Top-five performance on the work-level split.}
 \label{fig:perf}
 \end{figure}
 
-The content-based model achieves Precision@5 of 0.1657, meaning that about 16.6\% of
-the five recommended books are relevant to the user. Recall@5 of 0.0518 indicates that
-roughly 5.2\% of a user's held-out liked books are recovered within the five
-recommendations. MAP@5 of 0.1105 shows that relevant books tend to appear reasonably
-high in the ranked list. All three scores are roughly an order of magnitude larger
-than those of the popularity baseline, which confirms that personalising recommendations
-using book content is more effective than suggesting globally popular books for this
-dataset.
-
-Fig.~5 shows the distribution of Precision@5 across the 600 users. The mean of 0.1657
-hides considerable variation: 288 users (48.0\%) obtain at least one relevant book in
-the top five, and the maximum value is 1.0, while 312 users obtain no hits. This
-pattern is expected because the held-out set is small for many users and the book
-catalogue is dominated by a single broad genre, so the five available slots are shared
-by many similar candidates. It also shows that the reported Precision@5 is not driven
-by a small number of users with many test items.
-
-Table~VI lists the five books recommended for one sample user. The results are highly
-coherent: the user's profile is dominated by historical romance, and four of the five
-recommendations are novels from the same author series. This illustrates an advantage
-of content-based filtering --- recommendations can be justified directly by the
-content features of the books.
-
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}
-\begin{axis}[
-  width=0.94\columnwidth,
-  height=5.4cm,
-  ybar,
-  bar width=14pt,
-  xmin=-0.08, xmax=1.08,
-  ymin=0, ymax=350,
-  xtick={0,0.2,0.4,0.6,0.8,1.0},
-  xlabel={Precision@5},
-  ylabel={Number of users},
-  grid=major,
-  grid style={dashed,gray!30},
-  legend pos=north east,
-  tick label style={font=\footnotesize},
-  label style={font=\footnotesize},
-]
-\addplot[fill=cyan!70,draw=cyan!90!black] coordinates {
-  (0,312) (0.2,150) (0.4,88) (0.6,35) (0.8,9) (1.0,6)
-};
-\addlegendentry{users}
-\end{axis}
-\end{tikzpicture}
-\caption{Distribution of per-user Precision@5 over the 600 evaluated users, plotted
-from the per-user metrics artifact; the mean is 0.1657.}
+\includegraphics[width=0.97\columnwidth]{figures/score_distribution.png}
+\caption{Distribution of Precision@5 across work-level profiles.}
 \label{fig:distribution}
 \end{figure}
 
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}
-\begin{axis}[
-  width=0.94\columnwidth,
-  height=5.0cm,
-  ybar,
-  bar width=16pt,
-  symbolic x coords={Shelves,Description,Title+ shelves,All content},
-  xtick=data,
-  xticklabel style={rotate=35,anchor=east,font=\footnotesize},
-  ymin=0, ymax=0.20,
-  ylabel={Precision@5},
-  grid=major,
-  grid style={dashed,gray!30},
-]
-\addplot[fill=cyan!70,draw=cyan!90!black] coordinates {
-  (Shelves,0.1043) (Description,0.0683)
-  (Title+ shelves,0.1290) (All content,0.1657)
-};
-\end{axis}
-\end{tikzpicture}
-\caption{Precision@5 for four TF-IDF content configurations.}
-\label{fig:ablation}
-\end{figure}
+The mean hides reader-level variation. Figure~\ref{fig:distribution} shows
+that \ZeroHitReaders{} of \ReaderCount{} readers (\ZeroHitRate{}\%) get
+zero hits in the top five. A hit requires a recorded held-out like, so this
+figure measures how often the model recovered known preferences for an
+individual reader.
+
+\subsection{Recall at Longer Cut-offs}
+
+In the edition-level protocol each evaluated reader has 16 held-out items.
+Recall@5 therefore equals Precision@5 multiplied by $5/16$ and is capped at
+$5/16=0.3125$. Rounding the 20\% split also leaves \HoldoutMin{} held-out works
+per reader in this work-level run, so the same relationship holds. In general,
+the macro-averaged recall ceiling averages $\min(5/|T_u|,1)$ over readers and
+equals \RecallCeiling{} here. At 50 recommendations, TF-IDF retrieves on
+average \WorkRecallFifty{}\% of each reader's held-out likes, compared with
+\BaselineRecallFifty{}\% for popularity (Table~\ref{tab:recall}). This
+measures how much of a reader's known interest the ranking covers beyond
+the five works displayed in the GUI.
 
 \begin{table}[t]
 \centering
-\caption{Top-five recommendations for sample user \texttt{004f6d18\dots}.}
-\label{tab:sample}
-\begin{tabular}{@{}clcc@{}}
+\caption{Macro-averaged work-level recall at longer cut-offs.}
+\label{tab:recall}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-Rank & Book & Avg.\ rating & Score \\
+Model & Recall@10 & Recall@20 & Recall@50 \\
 \midrule
-1 & This Duchess of Mine & 3.87 & 0.2583 \\
-2 & A Duke of Her Own & 4.10 & 0.2492 \\
-3 & The Duke Is Mine & 3.73 & 0.2458 \\
-4 & Duchess in Love & 3.66 & 0.2447 \\
-5 & The Proposal & 3.79 & 0.2407 \\
+\RecallRows
 \bottomrule
 \end{tabular}
 \end{table}
 
-To illustrate how the aggregate metrics arise, consider a worked example. Users in
-this subset have 80 recorded interactions, so the per-user split holds out 16 positive
-books as ground truth. For user \texttt{0fa8d776\dots} the top five contained two
-relevant books, giving Precision@5 $=2/5=0.4000$ and Recall@5 $=2/16=0.1250$, with
-Average Precision@5 of 0.4000. For user \texttt{06b0b6da\dots} three of the five
-recommendations were relevant, giving Precision@5 $=0.6000$ and Recall@5 $=0.1875$.
-These examples agree with the aggregate figures and confirm that the metrics are
-computed from the actual ranked lists. Table~VII reports the scores for five sampled
-users; the full set of 600 rows is saved as an artifact by the evaluation script.
+\subsection{Edition and Work Comparison}
+
+Table~\ref{tab:edition} applies both protocols to the same \ReaderCount{}
+readers. In the edition-level run, \AlternateSlots{} of \EditionSlots{}
+top-five slots, across \AlternateReaders{} readers, went to alternate
+editions of works already present in the observed history. Of those,
+\AlternateHits{} were also counted as edition-level hits. Grouping frees
+those slots to consider distinct works and eliminates this form of
+repetition where work IDs are known.
+
+Precision@5 was \EditionPrecision{} at edition level and \WorkPrecision{}
+at work level. MAP@5 changed from \EditionMap{} to \WorkMap{}. The two
+protocols also differ in catalogue size, document frequencies and held-out
+labels, so this difference measures the combined effect of grouping.
 
 \begin{table}[t]
 \centering
-\caption{Per-user metrics for five sampled users.}
-\label{tab:peruser}
-\footnotesize
+\caption{Edition and work evaluation on the common reader cohort.}
+\label{tab:edition}
 \begin{tabular}{@{}lccc@{}}
 \toprule
-User ID (prefix) & P@5 & Recall@5 & AP@5 \\
+Protocol and model & P@5 & Recall@5 & MAP@5 \\
 \midrule
-02b6ee12\dots & 0.4000 & 0.1250 & 0.2800 \\
-05e9af77\dots & 0.4000 & 0.1250 & 0.2333 \\
-06b0b6da\dots & 0.6000 & 0.1875 & 0.4200 \\
-0fa8d776\dots & 0.4000 & 0.1250 & 0.4000 \\
-10971f7f\dots & 0.6000 & 0.1875 & 0.3200 \\
+\ComparisonRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sample Reader}
+
+Table~\ref{tab:sample} shows the evaluation ranking for Sample reader A.
+The hit column indicates whether each work appears in that reader's held-out
+set. This list has \SampleHits{} hits. Figure~\ref{fig:gui} uses all known
+positive ratings to build the profile and excludes every work in the full
+history. The hit column uses the offline held-out set.
+
+The sidebar's common shelf labels summarise the reader's recorded tastes.
+The ranking highlights works with content similar to the fitted profile.
+A cluster of related titles or authors may appear in the results even when
+it describes only part of the history. The nearest liked title on a card
+illustrates a pairwise similarity, independently of the centroid ordering.
+
+\SecondSampleSummary
+
+\begin{table}[t]
+\centering
+\caption{Evaluation top five for Sample reader A.}
+\label{tab:sample}
+\footnotesize
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{1.47in}rcc@{}}
+\toprule
+Rank & Work & Avg. rating & Score & Hit \\
+\midrule
+\SampleRows
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Ablation over Content Fields}
 
-To verify that each content source contributes to the result, four vectorisation
-configurations were evaluated with the same split and the same metrics. Table~VIII
-reports the outcome and Fig.~6 visualises its Precision@5 column. Shelves alone yield
-Precision@5 of 0.1043 and descriptions alone
-0.0683; combining title and shelves raises Precision@5 to 0.1290; using all available
-content fields reaches 0.1657. The ordering is identical for Recall@5 and MAP@5. This
-shows that the richer representation is not merely adding noise: genre labels and
-descriptions capture complementary signals, and the metadata fields provide a further
-small gain. The description-only configuration also illustrates the cost of a large
-vocabulary: it uses 20{,}000 features but obtains the lowest scores because long
-descriptions contain many terms that are specific to a single book and therefore do
-not help match a user profile to other books.
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} compare shelves,
+descriptions, title plus shelves, and all content. Each variant is fitted
+on the same work catalogue and evaluated on the same split. Shelves supply
+topics chosen by Goodreads users, and descriptions can include distinctive
+language specific to an individual work. Titles and the remaining metadata
+supply additional signals. The comparison measures the contribution of these
+field combinations to the same TF-IDF retrieval task. The combined fields
+produced the strongest values across the three reported metrics.
 
 \begin{table}[t]
 \centering
-\caption{Ablation of TF-IDF content fields under the same 80/20 split.}
+\caption{Content-field ablation on the work-level split.}
 \label{tab:ablation}
 \footnotesize
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-Configuration & Features & P@5 & Recall@5 & MAP@5 \\
+Content & Features & P@5 & Recall@5 & MAP@5 \\
 \midrule
-Shelves only & 7{,}547 & 0.1043 & 0.0326 & 0.0685 \\
-Description only & 20{,}000 & 0.0683 & 0.0214 & 0.0432 \\
-Title + shelves & 11{,}291 & 0.1290 & 0.0403 & 0.0834 \\
-All content (proposed) & 20{,}000 & \textbf{0.1657} & \textbf{0.0518} & \textbf{0.1105} \\
+\AblationRows
 \bottomrule
 \end{tabular}
 \end{table}
 
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.97\columnwidth]{figures/ablation.png}
+\caption{Precision@5 across the four work-level content configurations.}
+\label{fig:ablation}
+\end{figure}
+
 \subsection{Item-to-Item Example}
 
-When no user profile is available, the system ranks books against a selected book
-instead. Table~IX lists the five most similar books to \emph{This Duchess of Mine}.
-All five belong to the same romance series, showing that the content vectors capture
-series and genre structure. A caveat is that popular books appear in several editions
-with nearly identical descriptions: the five nearest neighbours of \emph{To Kill a
-Mockingbird} are all other editions of the same title, with similarities between 0.8182
-and 0.9897. Deduplicating near-identical editions before recommendation would therefore
-improve the item-to-item mode and is left for future work.
+The item mode replaces the reader centroid with one work vector.
+Table~\ref{tab:itemitem} shows the five neighbours of \emph{\QueryBook}.
+\EditionNeighborComparison{} In the work catalogue, the query and its
+other editions share one entry that is excluded from the ranking. The
+top results are a Harper Lee biography and a memoir about the author.
+The lower ranks include broader matches. For example,
+\emph{\WeakerNeighborTitle} shares shelves such as \emph{classics} and
+\emph{young adult}, and has a cosine score of \WeakerNeighborScore{}.
 
 \begin{table}[t]
 \centering
-\caption{Item-to-item recommendations for \emph{This Duchess of Mine}.}
+\caption{Work-level item-to-item recommendations for \emph{\QueryBook}.}
 \label{tab:itemitem}
 \footnotesize
-\begin{tabular}{@{}clcc@{}}
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{2.10in}r@{}}
 \toprule
-Rank & Book & Avg.\ rating & Similarity \\
+Rank & Work & Similarity \\
 \midrule
-1 & When the Duke Returns & 3.76 & 0.3810 \\
-2 & A Duke of Her Own & 4.10 & 0.3514 \\
-3 & Duchess By Night & 3.92 & 0.3165 \\
-4 & Three Weeks With Lady X & 4.04 & 0.3070 \\
-5 & An Affair Before Christmas & 3.59 & 0.3026 \\
+\NeighborRows
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Discussion}
 
-The results confirm that content features alone are sufficient to produce personalised
-and explainable recommendations. The improvement over the popularity baseline is
-consistent across all three metrics, and the sample output shows that the recommended
-books share clear thematic features with the user's positively rated books. The
-ablation in Table~VIII supports the same conclusion: adding content fields improved all
-three metrics, and the combined representation was best in every case.
+Preparation prioritises popular editions with usable descriptions and
+readers with enough ratings to build a profile. Even in that active cohort,
+\ZeroHitRate{}\% of readers receive zero known likes in the five displayed
+slots. Extending the same ranking to 50 recovers \WorkRecallFifty{}\% of
+held-out positives on average. The five-card view and the longer browsing
+list measure retrieval at different cut-offs.
 
-The popularity baseline performs poorly because it ignores the user entirely: it
-returns the same globally popular books to every user. Its Precision@5 of 0.0180 is
-close to what random selection from the 5{,}000-book catalogue would achieve, whereas
-the content model is roughly nine times higher. The difference is largest for MAP@5,
-where the baseline score of 0.0091 indicates that even when a popular book happens to
-be relevant it tends to appear low in the list. By contrast, the content model places
-relevant books early, as reflected by its MAP@5 of 0.1105.
+Work grouping addresses a source of overlap in the evaluation and interface.
+An edition-level profile can contain one edition while another edition of that
+work is held out. Using one representative removes that route when the work
+identifier is supplied. Missing work IDs can leave alternate editions
+unrecognised, and editions outside the sampled catalogue are outside the
+observed histories. Representing a work with one edition can also omit
+descriptive signals available in other editions.
 
-Several limitations should be noted. First, the experiment uses a subset of 5{,}000
-books and 600 users rather than the complete collection, so the absolute scores are
-not directly comparable to results on the full Goodreads data. Second, write reviews
-were only sampled for the selected pairs and are not used as additional content;
-incorporating review text could improve representation. Third, the source file provides
-author identifiers instead of author names, which limits readability of the author
-feature. Fourth, only ratings of four or above are treated as positive feedback; this
-threshold discards neutral ratings but also removes potentially useful signal. Finally,
-the popularity baseline is a simple comparator; a collaborative-filtering baseline
-could provide a stronger point of comparison.
+All \WorkInteractions{} retained work interactions carry ratings of four
+or five. The reported gains therefore describe recovery of known likes
+within this sample. The random split places works from each reader's
+observed history into both portions, making the measured task retrieval
+from a partial history. A chronological evaluation would instead use
+ratings already available at the prediction date.
 
-The choice of positive threshold also affects the interpretation of the results. The
-interactions file contains many records with rating 0, which indicate that a book was
-added to a shelf but not rated; these records were excluded during downsampling. The
-processed interactions are therefore all ratings of four or five, and the evaluation
-measures the ability to recover held-out liked books rather than the ability to
-separate liked from disliked books. An experiment that retains low ratings explicitly
-would provide a mixed ground truth and a more demanding test of the ranking function.
-
-From an engineering perspective, the offline cost is dominated by TF-IDF fitting and
-the sparse matrix multiplication used to score 5{,}000 books per user; both are fast on
-the reduced subset, and the GUI performs only one such multiplication per request.
-Scaling to the full catalogue would require approximate nearest-neighbour search or
-precomputed item--item similarities instead of scoring every item at request time.
-The per-user results in Fig.~5 also suggest that Recall@5 is constrained by the number
-of held-out books per user rather than by ranking quality alone, so longer
-recommendation lists would be needed to measure recall fairly for users with many
-liked books.
-
-The evaluation protocol itself also has limitations. The three metrics treat a held-out
-book as relevant solely because the user rated it four or five; they do not measure
-diversity, novelty or the usefulness of the explanation shown in the GUI. Moreover, the
-small number of held-out items per user makes Recall@5 coarse-grained. Future evaluation
-with a larger test portion or with explicit relevance judgements would give a more
-complete picture of recommendation quality.
+The field ablation supports evaluating feature groups before choosing a
+representation and shows whether the same signal helps across multiple
+ranking metrics. Feature overlap gives a simple explanation for individual
+recommendations. A high similarity score can reflect multiple shared terms
+or metadata signals, and the single closest-liked title is one illustration
+of that overlap. The explanation can remain readable even when the average
+profile draws on many rated works.
 
 \section{Conclusion and Future Work}
 
-This project presented a complete content-based book recommendation system built from
-a large Goodreads dataset. A streaming preprocessing pipeline reduced 14\,GB of JSONL
-data to a manageable subset; TF-IDF vectors over book metadata and cosine similarity
-were used to rank unseen books for a user profile; and the system was evaluated with an
-80/20 split using Precision@5, Recall@5 and MAP@5, achieving 0.1657, 0.0518 and 0.1105
-respectively. A Tkinter GUI exposes the same model interactively. All figures, tables
-and metrics in this paper are generated directly by the submitted scripts and saved as
-artifacts, so the experimental section can be reproduced exactly.
-
-Future work will evaluate the system on the full dataset, incorporate review text as an
-additional content source, add collaborative filtering and a hybrid model, and perform
-a parameter study of the similarity threshold and the positive-rating cut-off. In
-particular, comparing TF-IDF with representations learned from review text, and testing
-whether a hybrid model that combines content with collaborative signals improves
-Recall@5, are natural next steps.
+Streaming preparation and TF-IDF made the Goodreads collection usable in a
+desktop recommender. Grouping editions made distinct identified works the
+unit of recommendation and held-out evaluation. The resulting model achieved
+Precision@5 of \WorkPrecision{}, Recall@5 of \WorkRecall{} and MAP@5 of
+\WorkMap{}. The same fitted work model supports personalised and item-to-item
+ranking in Tkinter. Future studies can evaluate temporal splits, compare
+stronger baselines, and test profiles that represent multiple reading interests.
 
 \section*{Acknowledgement}
 
@@ -745,6 +644,12 @@ New York, NY, USA: McGraw-Hill, 1983.
 \bibitem{wan2018}
 M. Wan and J. McAuley, ``Item recommendation on monotonic behavior chains,'' in
 \textit{Proc. 12th ACM Conf. Recommender Systems (RecSys)}, 2018, pp.~86--94.
+
+\bibitem{wan2019}
+M. Wan, R. Misra, N. Nakashole, and J. McAuley, \textquotedblleft Fine-grained
+spoiler detection from large-scale review corpora,\textquotedblright{} in
+\textit{Proc. 57th Annu. Meeting Assoc. Comput. Linguistics (ACL)}, 2019,
+pp.~2605--2610.
 
 \bibitem{pedregosa2011}
 F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,''
