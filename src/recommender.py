@@ -99,6 +99,19 @@ class ContentBasedRecommender:
             self.item_vectors[idx], self.item_vectors)).ravel()
         return self._rank(sim, {str(book_id)}, top_n)
 
+    def closest_liked_books(self, history, candidates, min_rating: int = 4):
+        """Identify the most similar positively rated book for each candidate."""
+        liked = [self.index_of[bid] for bid, rating in history
+                 if rating >= min_rating and bid in self.index_of]
+        if not liked or not candidates:
+            return {}
+        rows = [self.index_of[bid] for bid in candidates]
+        scores = (self.item_vectors[liked] @ self.item_vectors[rows].T).toarray()
+        matches = scores.argmax(axis=0)
+        return {bid: self.books[liked[row]]["title"]
+                for col, (bid, row) in enumerate(zip(candidates, matches))
+                if scores[row, col] > 0}
+
     # -- helpers -----------------------------------------------------------
     def book_by_id(self, book_id: str) -> dict:
         idx = self.index_of.get(str(book_id))

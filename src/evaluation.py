@@ -51,6 +51,34 @@ def evaluate(recommendations: dict, ground_truth: dict, k: int = 5) -> dict:
     }
 
 
+def recall_at_cutoffs(recommendations: dict, ground_truth: dict,
+                      cutoffs=(10, 20, 50)) -> dict:
+    users = sorted(ground_truth)
+    return {
+        f"recall_at_{k}": sum(recall_at_k(recommendations[user], ground_truth[user], k)
+                             for user in users) / len(users)
+        for k in cutoffs
+    }
+
+
+def count_alternate_editions(ranked: dict, seen: dict, held_out: dict,
+                             work_by_edition: dict, k: int) -> dict:
+    """Count top-k slots occupied by a different edition of an observed work."""
+    readers = slots = alternate_slots = alternate_hits = 0
+    for user, recommendations in ranked.items():
+        observed = seen[user]
+        seen_works = {work_by_edition[bid] for bid in observed if bid in work_by_edition}
+        top = recommendations[:k]
+        duplicates = {bid for bid, _ in top
+                      if bid not in observed and work_by_edition[bid] in seen_works}
+        slots += len(top)
+        alternate_slots += len(duplicates)
+        alternate_hits += len(duplicates & held_out[user])
+        readers += bool(duplicates)
+    return {"alternate_slots": alternate_slots, "slots": slots,
+            "readers": readers, "alternate_hits": alternate_hits}
+
+
 def popularity_baseline(train_seen: dict, popularity_rank: list[str],
                         k: int = 5) -> dict:
     """Recommend the globally most-rated books the user has not seen."""

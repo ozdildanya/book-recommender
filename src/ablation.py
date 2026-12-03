@@ -10,7 +10,7 @@ from __future__ import annotations
 import csv
 
 from config import ABLATION_PATH, MIN_RATING, TEST_RATIO, TOP_N
-from src.data_utils import DEFAULT_FIELDS, load_all, train_test_split
+from src.data_utils import DEFAULT_FIELDS, collapse_works, load_evaluation_data, train_test_split
 from src.evaluation import evaluate
 from src.recommender import ContentBasedRecommender
 
@@ -23,7 +23,8 @@ CONFIGS = [
 
 
 def main() -> None:
-    books, interactions, _ = load_all()
+    editions, interactions, _ = load_evaluation_data()
+    books, interactions = collapse_works(editions, interactions)
     train_positive, train_seen, test_positive = train_test_split(
         interactions, test_ratio=TEST_RATIO, min_rating=MIN_RATING)
 
