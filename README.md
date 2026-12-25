@@ -61,7 +61,8 @@ Python and dependency versions from the run that produced it.
 & $python -B -m src.gui
 ```
 
-Click **Sample user**, then **Recommend**, to try the report's sample reader.
+Enter a short user number (`1`–`600`) or a full Goodreads user ID, then click
+**Recommend**. Click **Sample user** to fill in a valid number automatically.
 Older saved edition-level models open with an edition-level label.
 
 ### Local processed dataset

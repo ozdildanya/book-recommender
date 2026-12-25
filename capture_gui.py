@@ -19,11 +19,11 @@ def main():
     root = tk.Tk()
     try:
         app = RecommenderApp(root)
-        app.user_var.set(app.sample_user)
+        app.use_sample()
         app.recommend()
-        root.geometry(f"+{max(0, (root.winfo_screenwidth() - 1080) // 2)}+12")
         root.lift()
         root.attributes("-topmost", True)
+        root.update()
         app.recommend_button.focus_set()
         root.update()
         if len([card for card in app.cards_frame.winfo_children() if isinstance(card, ResultCard)]) != 5:
